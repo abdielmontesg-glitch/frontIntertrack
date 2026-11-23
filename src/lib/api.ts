@@ -1,7 +1,7 @@
 import axios from 'axios';
 
-// Base URL apuntando al backend (normaliza automáticamente si en Vercel se pone con o sin /api al final)
-const rawEnvUrl = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').trim().replace(/\/+$/, '');
+// Base URL apuntando al backend en Vercel (normaliza automáticamente si se pone con o sin /api al final)
+const rawEnvUrl = (process.env.NEXT_PUBLIC_API_URL || 'https://back-interntrack.vercel.app/api').trim().replace(/\/+$/, '');
 const API_URL = rawEnvUrl.endsWith('/api') ? rawEnvUrl : `${rawEnvUrl}/api`;
 
 export const api = axios.create({

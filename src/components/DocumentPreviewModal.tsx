@@ -59,7 +59,7 @@ export default function DocumentPreviewModal({
 }: DocumentPreviewModalProps) {
   const rawUrl = data?.documentUrl;
   let fullDocumentUrl: string | undefined = undefined;
-  const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api').replace(/\/api\/?$/, '');
+  const backendOrigin = (process.env.NEXT_PUBLIC_API_URL || 'https://back-interntrack.vercel.app/api').replace(/\/api\/?$/, '');
 
   if (rawUrl) {
     if (

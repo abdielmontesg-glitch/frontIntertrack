@@ -42,7 +42,7 @@ export default function LoginPage() {
       }
     } catch (err: any) {
       console.error('Error de login:', err);
-      const msg = err.response?.data?.message || err.response?.data?.error || 'No se pudo conectar con el backend (http://localhost:3000). Redirigiendo en modo local...';
+      const msg = err.response?.data?.message || err.response?.data?.error || 'No se pudo conectar con el backend (https://back-interntrack.vercel.app). Redirigiendo en modo local...';
       setError(msg);
 
       // Si falla la red (servidor backend aún no levantado), permitir fallback de prueba
