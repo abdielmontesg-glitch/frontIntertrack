@@ -79,7 +79,7 @@ export default function ReportesPage() {
         setReports([]);
       }
     } catch (err) {
-      console.error('Error al cargar reportes:', err);
+      console.warn('Error al cargar reportes:', err);
     } finally {
       setLoading(false);
     }

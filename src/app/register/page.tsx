@@ -74,7 +74,7 @@ export default function RegisterPage() {
       });
       setSubmitted(true);
     } catch (err: any) {
-      console.error('Error al registrar practicante:', err);
+      console.warn('Error al registrar practicante:', err);
       const msg = err.response?.data?.error || err.response?.data?.message || err?.message || 'Error al comunicarse con el servidor.';
       setError(msg);
     } finally {

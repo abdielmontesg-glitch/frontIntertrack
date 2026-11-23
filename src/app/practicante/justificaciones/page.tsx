@@ -60,7 +60,7 @@ export default function JustificacionesPage() {
         setJustifications([]);
       }
     } catch (err) {
-      console.error('Error al cargar justificantes:', err);
+      console.warn('Error al cargar justificantes:', err);
       setJustifications([]);
     } finally {
       setLoading(false);

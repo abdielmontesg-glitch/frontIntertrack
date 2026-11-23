@@ -117,7 +117,7 @@ export default function AdminConfiguracionPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 4000);
     } catch (err: any) {
-      console.error('Error al guardar en el backend:', err);
+      console.warn('Error al guardar en el backend:', err);
       const msg = err?.response?.data?.error || err?.response?.data?.message || err?.message || 'Error al guardar la configuración en el servidor.';
       setSaveError(msg);
     } finally {

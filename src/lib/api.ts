@@ -3,6 +3,7 @@ import axios from 'axios';
 // Base URL apuntando al backend en Vercel (normaliza automáticamente si se pone con o sin /api al final)
 const rawEnvUrl = (process.env.NEXT_PUBLIC_API_URL || 'https://back-interntrack.vercel.app/api').trim().replace(/\/+$/, '');
 const API_URL = rawEnvUrl.endsWith('/api') ? rawEnvUrl : `${rawEnvUrl}/api`;
+const LOCAL_FALLBACK_API_URL = 'http://localhost:3000/api';
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -22,10 +23,30 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Interceptor para manejo de errores de autenticación
+// Interceptor para manejo de errores de autenticación y fallback automático entre Vercel y Localhost
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
+    const config = error.config as any;
+
+    // Si falla la red contra Vercel y estamos corriendo en localhost, reintentar contra http://localhost:3000/api
+    if (
+      config &&
+      !config._retriedFallback &&
+      (!error.response || error.response.status >= 502) &&
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+      config.baseURL !== LOCAL_FALLBACK_API_URL
+    ) {
+      config._retriedFallback = true;
+      config.baseURL = LOCAL_FALLBACK_API_URL;
+      try {
+        return await api.request(config);
+      } catch {
+        // Si tampoco está encendido el servidor local, continuar con el flujo normal de catch
+      }
+    }
+
     if (error.response?.status === 401 && typeof window !== 'undefined') {
       // Token inválido o expirado
       if (!window.location.pathname.includes('/login') && !window.location.pathname.includes('/register')) {

@@ -99,7 +99,7 @@ export default function AdminReportesPage() {
         setAreas(areasData);
       }
     } catch (err) {
-      console.error('Error al cargar datos:', err);
+      console.warn('Error al cargar datos:', err);
     } finally {
       setLoading(false);
     }

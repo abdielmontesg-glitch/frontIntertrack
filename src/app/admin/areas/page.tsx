@@ -72,7 +72,7 @@ export default function AdminAreasPage() {
         setAreas([]);
       }
     } catch (err) {
-      console.error('Error al cargar áreas:', err);
+      console.warn('Error al cargar áreas:', err);
       setAreas([]);
     } finally {
       setLoading(false);

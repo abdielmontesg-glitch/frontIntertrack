@@ -41,7 +41,7 @@ export default function LoginPage() {
         router.push('/practicante/dashboard');
       }
     } catch (err: any) {
-      console.error('Error de login:', err);
+      console.warn('Error de login:', err);
       const msg = err.response?.data?.message || err.response?.data?.error || 'No se pudo conectar con el backend (https://back-interntrack.vercel.app). Redirigiendo en modo local...';
       setError(msg);
 

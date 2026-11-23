@@ -51,7 +51,7 @@ export default function InvitacionesPage() {
         setInvitations([]);
       }
     } catch (err) {
-      console.error('Error al cargar invitaciones:', err);
+      console.warn('Error al cargar invitaciones:', err);
       setInvitations([]);
     } finally {
       setLoading(false);

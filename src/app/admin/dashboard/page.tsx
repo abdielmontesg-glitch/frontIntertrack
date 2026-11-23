@@ -66,7 +66,7 @@ export default function AdminDashboard() {
         setAttendance([]);
       }
     } catch (err) {
-      console.error('Error al cargar asistencias:', err);
+      console.warn('Error al cargar asistencias:', err);
       setAttendance([]);
     } finally {
       setLoading(false);
@@ -85,7 +85,7 @@ export default function AdminDashboard() {
         setAreasList([]);
       }
     } catch (err) {
-      console.error('Error al cargar áreas:', err);
+      console.warn('Error al cargar áreas:', err);
       setAreasList([]);
     }
   };
