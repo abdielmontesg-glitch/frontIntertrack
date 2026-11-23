@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { Camera, RefreshCw, Upload, X, AlertCircle, QrCode, CheckCircle2 } from 'lucide-react';
-import { decodeQRFromImageData, parseScannedQRToken, getActiveQRStateLocal } from '@/lib/qr';
+import { Camera, RefreshCw, X, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { decodeQRFromImageData, parseScannedQRToken } from '@/lib/qr';
 
 interface QRCameraScannerProps {
   onScanSuccess: (token: string) => void;
@@ -13,7 +13,6 @@ interface QRCameraScannerProps {
 export default function QRCameraScanner({
   onScanSuccess,
   onCancel,
-  expectedTokenHint,
 }: QRCameraScannerProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -25,7 +24,6 @@ export default function QRCameraScanner({
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [detectedRaw, setDetectedRaw] = useState<string | null>(null);
-  const [imageScanError, setImageScanError] = useState<string | null>(null);
 
   const stopCamera = useCallback(() => {
     if (scanIntervalRef.current) {
@@ -55,7 +53,7 @@ export default function QRCameraScanner({
     [onScanSuccess, stopCamera]
   );
 
-  // Iniciar stream de cámara WebRTC en alta definición para lectura nítida de papel impreso
+  // Iniciar stream de cámara WebRTC en alta definición para lectura nítida
   const startCamera = useCallback(
     async (mode: 'environment' | 'user') => {
       stopCamera();
@@ -64,7 +62,7 @@ export default function QRCameraScanner({
 
       if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
         setCameraError(
-          'Tu navegador no permite acceso directo a la cámara en este contexto (requiere localhost o HTTPS). Puedes tomar/subir una foto del QR abajo.'
+          'Tu navegador no permite acceso a la cámara en este contexto. Asegúrate de acceder mediante HTTPS o localhost y conceder permisos de cámara.'
         );
         return;
       }
@@ -105,11 +103,11 @@ export default function QRCameraScanner({
       } catch (err: any) {
         console.warn('No se pudo abrir la cámara:', err);
         if (err?.name === 'NotAllowedError' || err?.name === 'PermissionDeniedError') {
-          setCameraError('Permiso de cámara denegado. Activa el permiso en tu navegador o sube una foto del QR.');
+          setCameraError('Permiso de cámara denegado. Por favor habilita el acceso a la cámara en tu navegador.');
         } else if (err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError') {
           setCameraError('No se detectó ninguna cámara conectada en este dispositivo.');
         } else {
-          setCameraError('No se pudo acceder a la cámara de video. Puedes escanear tomando o subiendo una foto del QR.');
+          setCameraError('No se pudo acceder a la cámara de video. Verifica los permisos del navegador.');
         }
       }
     },
@@ -164,7 +162,7 @@ export default function QRCameraScanner({
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) return;
 
-      // Alternar entre fotograma completo y recorte central de alta resolución (ideal para hoja A4 impresa)
+      // Alternar entre fotograma completo y recorte central de alta resolución
       const useCenterZoom = frameTick % 2 === 0 && vw >= 480 && vh >= 480;
 
       if (useCenterZoom) {
@@ -185,7 +183,7 @@ export default function QRCameraScanner({
         ctx.drawImage(video, 0, 0, cw, ch);
       }
 
-      // 2. BarcodeDetector sobre el canvas (normal o con zoom central)
+      // 2. BarcodeDetector sobre el canvas
       if (nativeDetector) {
         try {
           const barcodes = await nativeDetector.detect(canvas);
@@ -196,7 +194,7 @@ export default function QRCameraScanner({
         } catch {}
       }
 
-      // 3. Decodificador QR propio en TypeScript (soporta papel impreso con sombras, inclinación y modo espejo)
+      // 3. Decodificador QR propio en TypeScript
       try {
         const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const decoded = decodeQRFromImageData(imgData.data, canvas.width, canvas.height);
@@ -214,92 +212,6 @@ export default function QRCameraScanner({
       }
     };
   }, [cameraReady, handleTriggerSuccess]);
-
-  // Escanear QR desde archivo de imagen o foto tomada con cámara nativa del celular
-  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setImageScanError(null);
-
-    try {
-      if (typeof window !== 'undefined' && 'BarcodeDetector' in window && 'createImageBitmap' in window) {
-        try {
-          const bitmap = await createImageBitmap(file);
-          const detector = new (window as any).BarcodeDetector({ formats: ['qr_code'] });
-          const barcodes = await detector.detect(bitmap);
-          if (barcodes && barcodes.length > 0 && barcodes[0].rawValue) {
-            handleTriggerSuccess(barcodes[0].rawValue);
-            return;
-          }
-        } catch {}
-      }
-
-      const imgUrl = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        URL.revokeObjectURL(imgUrl);
-        const canvas = document.createElement('canvas');
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-
-        // Probar a dos escalas (640px y 960px) y recorte central para fotos de hojas A4 completas
-        for (const maxDim of [640, 960]) {
-          let w = img.width;
-          let h = img.height;
-          if (w > maxDim || h > maxDim) {
-            if (w > h) {
-              h = Math.round((h * maxDim) / w);
-              w = maxDim;
-            } else {
-              w = Math.round((w * maxDim) / h);
-              h = maxDim;
-            }
-          }
-          canvas.width = w;
-          canvas.height = h;
-          ctx.drawImage(img, 0, 0, w, h);
-          const imgData = ctx.getImageData(0, 0, w, h);
-          const decoded = decodeQRFromImageData(imgData.data, w, h);
-          if (decoded) {
-            handleTriggerSuccess(decoded);
-            return;
-          }
-        }
-
-        // Probar recorte central de la foto (si el QR está en medio de un póster A4)
-        const minSide = Math.min(img.width, img.height);
-        const crop = Math.floor(minSide * 0.7);
-        const sx = Math.floor((img.width - crop) / 2);
-        const sy = Math.floor((img.height - crop) / 2);
-        canvas.width = 600;
-        canvas.height = 600;
-        ctx.drawImage(img, sx, sy, crop, crop, 0, 0, 600, 600);
-        const cropData = ctx.getImageData(0, 0, 600, 600);
-        const cropDecoded = decodeQRFromImageData(cropData.data, 600, 600);
-        if (cropDecoded) {
-          handleTriggerSuccess(cropDecoded);
-          return;
-        }
-
-        setImageScanError(
-          'No se encontró un código QR claro en la imagen. Asegúrate de que el código QR esté bien iluminado y enfocado.'
-        );
-      };
-      img.onerror = () => {
-        URL.revokeObjectURL(imgUrl);
-        setImageScanError('No se pudo leer el archivo de imagen seleccionado.');
-      };
-      img.src = imgUrl;
-    } catch {
-      setImageScanError('Error al procesar la imagen del código QR.');
-    }
-  };
-
-  const handleQuickLocalScan = () => {
-    const localState = getActiveQRStateLocal();
-    const tokenToUse = expectedTokenHint || localState.token || 'QR-STATIC-OFFICIAL-POINT-2026';
-    handleTriggerSuccess(tokenToUse);
-  };
 
   return (
     <div className="space-y-4">
@@ -381,41 +293,22 @@ export default function QRCameraScanner({
         <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] text-white/90 font-mono bg-slate-900/75 px-3 py-1 rounded-lg backdrop-blur-xs">
           <span className="flex items-center gap-1.5">
             <span className={`w-2 h-2 rounded-full ${cameraReady ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`} />
-            {detectedRaw ? 'Código leído' : cameraReady ? 'Centra el QR impreso en el recuadro' : 'Iniciando cámara...'}
+            {detectedRaw ? 'Código leído' : cameraReady ? 'Centra el código QR en el recuadro' : 'Iniciando cámara...'}
           </span>
           <Camera className="w-3.5 h-3.5 text-slate-300" />
         </div>
       </div>
 
-      {imageScanError && (
-        <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-[11px] text-rose-700 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
-          <span>{imageScanError}</span>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-2 pt-1">
-        <label className="w-full py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer border border-slate-200">
-          <Upload className="w-4 h-4 text-slate-600" />
-          <span>Tomar Foto o Subir Imagen del QR Impreso</span>
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-        </label>
-
-        <button
-          type="button"
-          onClick={handleQuickLocalScan}
-          className="w-full py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold text-[11px] rounded-xl transition-all flex items-center justify-center gap-1.5"
-        >
-          <QrCode className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Detectar QR de Recepción Activo (Prueba en PC)</span>
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={() => {
+          stopCamera();
+          onCancel();
+        }}
+        className="w-full py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-all"
+      >
+        Cancelar Escaneo
+      </button>
     </div>
   );
 }
