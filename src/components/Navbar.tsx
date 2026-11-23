@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { QrCode, ClipboardList, FileText, User, LogOut, CheckSquare, AlertTriangle, Sliders, Layers } from 'lucide-react';
@@ -12,6 +13,44 @@ interface NavbarProps {
 export default function Navbar({ role = 'practicante' }: NavbarProps) {
   const pathname = usePathname();
   const isPracticante = role === 'practicante';
+
+  // Eliminar cualquier badge/barra flotante inyectada por Netlify que tape la navegación inferior
+  useEffect(() => {
+    const hideNetlifyElements = () => {
+      if (typeof document === 'undefined') return;
+      const selectors = [
+        'div[data-netlify-deploy-drawer]',
+        'netlify-drawer',
+        'iframe[src*="netlify"]',
+        'a[href*="netlify.com"]',
+        '[id*="netlify"]',
+        '[class*="netlify"]',
+      ];
+      selectors.forEach((sel) => {
+        document.querySelectorAll<HTMLElement>(sel).forEach((el) => {
+          el.style.setProperty('display', 'none', 'important');
+          el.style.setProperty('visibility', 'hidden', 'important');
+          el.style.setProperty('pointer-events', 'none', 'important');
+        });
+      });
+
+      // Buscar elementos fijos en la parte inferior que contengan el texto "Powered by Netlify"
+      document.querySelectorAll<HTMLElement>('body > div, body > a, body > aside, body > iframe').forEach((el) => {
+        const text = (el.textContent || '').toLowerCase();
+        const html = (el.outerHTML || '').toLowerCase();
+        if (text.includes('powered by netlify') || html.includes('netlify.com') || html.includes('netlify-drawer')) {
+          el.style.setProperty('display', 'none', 'important');
+          el.style.setProperty('visibility', 'hidden', 'important');
+          el.style.setProperty('pointer-events', 'none', 'important');
+        }
+      });
+    };
+
+    hideNetlifyElements();
+    const observer = new MutationObserver(hideNetlifyElements);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-50">
