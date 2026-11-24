@@ -42,3 +42,33 @@ export function toBackendTime(timeStr?: string | null, fallback = '08:00:00'): s
   const s = (parts[2] || '00').padStart(2, '0');
   return `${h}:${m}:${s}`;
 }
+
+/**
+ * Extrae un nombre de archivo legible desde una URL normal o una Data URL (base64)
+ */
+export function extractDocumentName(url?: string | null, fallback = 'documento_adjunto.pdf'): string | undefined {
+  if (!url || typeof url !== 'string') return undefined;
+
+  if (url.startsWith('data:')) {
+    const nameMatch = url.match(/;name=([^;]+);/i);
+    if (nameMatch && nameMatch[1]) {
+      try {
+        return decodeURIComponent(nameMatch[1]);
+      } catch {
+        return nameMatch[1];
+      }
+    }
+    if (url.startsWith('data:image/png')) return 'comprobante_adjunto.png';
+    if (url.startsWith('data:image/jpeg') || url.startsWith('data:image/jpg')) return 'comprobante_adjunto.jpg';
+    if (url.startsWith('data:image/webp')) return 'comprobante_adjunto.webp';
+    if (url.startsWith('data:application/pdf')) return fallback;
+    return fallback;
+  }
+
+  const lastSegment = url.split('/').pop() || fallback;
+  try {
+    return decodeURIComponent(lastSegment);
+  } catch {
+    return lastSegment;
+  }
+}

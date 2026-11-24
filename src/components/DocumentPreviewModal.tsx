@@ -93,7 +93,9 @@ export default function DocumentPreviewModal({
 
   const fileName = data.documentName || (data.type === 'JUSTIFICANTE' ? 'comprobante_justificante.pdf' : 'reporte_estadías.pdf');
   const fileSize = data.fileSize || '1.4 MB';
-  const isImage = !!fullDocumentUrl && /\.(jpeg|jpg|gif|png|webp|svg)$/i.test(fullDocumentUrl);
+  const isImage =
+    !!fullDocumentUrl &&
+    (fullDocumentUrl.startsWith('data:image/') || /\.(jpeg|jpg|gif|png|webp|svg)(\?.*)?$/i.test(fullDocumentUrl));
 
   const handlePrint = () => {
     window.print();

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Navbar from '@/components/Navbar';
 import { Plus, Bus, Thermometer, Inbox, Loader2, FileText, Eye, Edit2, Trash2, Upload } from 'lucide-react';
 import { justificationsApi, authApi, uploadApi } from '@/lib/api';
+import { extractDocumentName } from '@/lib/formatters';
 import DocumentPreviewModal, { DocumentModalData } from '@/components/DocumentPreviewModal';
 
 export interface JustificationItem {
@@ -51,7 +52,7 @@ export default function JustificacionesPage() {
             date: typeof j.date === 'string' ? j.date.split('T')[0] : j.date,
             reason: j.reason,
             type: j.type,
-            documentName: j.document_url ? j.document_url.split('/').pop() : undefined,
+            documentName: extractDocumentName(j.document_url, `justificante_${j.type?.toLowerCase() || 'incidencia'}.pdf`),
             documentUrl: j.document_url,
             status: j.status,
           }))

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Navbar from '@/components/Navbar';
 import { FileText, Download, CheckCircle2, Plus, Calendar, Inbox, Loader2, Eye, Edit2, Trash2 } from 'lucide-react';
 import { assignmentsApi, reportsApi, areasApi } from '@/lib/api';
+import { extractDocumentName } from '@/lib/formatters';
 import DocumentPreviewModal, { DocumentModalData } from '@/components/DocumentPreviewModal';
 
 export interface ReportItem {
@@ -69,6 +70,7 @@ export default function AdminReportesPage() {
             description: asig.description,
             periodType: asig.period_type,
             targetArea: asig.target_area?.name || 'TODOS',
+            targetAreaId: asig.target_area_id || asig.target_area?.id || '',
             dueDate: typeof asig.due_date === 'string' ? asig.due_date.split('T')[0] : asig.due_date,
             status: asig.status,
           }))
@@ -214,7 +216,7 @@ export default function AdminReportesPage() {
         date: selectedReport.uploadDate,
         description: `Entrega oficial correspondiente al periodo ${selectedReport.period}. Documento técnico de actividades y reporte de estadía profesional.`,
         status: selectedReport.status,
-        documentName: selectedReport.fileUrl?.split('/').pop() || `${selectedReport.title.replace(/\s+/g, '_')}.pdf`,
+        documentName: extractDocumentName(selectedReport.fileUrl, `${selectedReport.title.replace(/\s+/g, '_')}.pdf`),
         documentUrl: selectedReport.fileUrl,
         fileSize: selectedReport.fileSize,
       }

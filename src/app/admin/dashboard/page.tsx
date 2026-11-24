@@ -79,7 +79,7 @@ export default function AdminDashboard() {
           id: a.id,
           name: a.name,
           career: a.career,
-          practicantesCount: a.practicantes_count ?? a.practicantesCount ?? a.users?.length ?? 0,
+          practicantesCount: a._count?.users ?? a.practicantes_count ?? a.practicantesCount ?? a.users?.length ?? 0,
         })));
       } else {
         setAreasList([]);

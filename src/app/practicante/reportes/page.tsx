@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Navbar from '@/components/Navbar';
 import { UploadCloud, CheckCircle2, Calendar, Inbox, Loader2, FileText, Eye, Trash2 } from 'lucide-react';
 import { assignmentsApi, reportsApi, authApi, uploadApi } from '@/lib/api';
+import { extractDocumentName } from '@/lib/formatters';
 import DocumentPreviewModal, { DocumentModalData } from '@/components/DocumentPreviewModal';
 
 export interface ReportItem {
@@ -146,7 +147,7 @@ export default function ReportesPage() {
         date: selectedReport.uploadDate,
         description: `Reporte de estadías correspondiente al periodo ${selectedReport.period}. Registro oficial entregado por el practicante.`,
         status: selectedReport.status,
-        documentName: selectedReport.fileUrl?.split('/').pop() || `${selectedReport.title.replace(/\s+/g, '_')}.pdf`,
+        documentName: extractDocumentName(selectedReport.fileUrl, `${selectedReport.title.replace(/\s+/g, '_')}.pdf`),
         documentUrl: selectedReport.fileUrl,
         fileSize: selectedReport.fileSize,
       }
