@@ -40,16 +40,10 @@ export default function AdminAreasPage() {
   const [editName, setEditName] = useState('');
   const [editCareer, setEditCareer] = useState('');
 
-  // Modal para Añadir Practicante a un Área
+  // Modal para Añadir Practicante Registrado a un Área
   const [areaForNewStudent, setAreaForNewStudent] = useState<DepartmentArea | null>(null);
-  const [addMode, setAddMode] = useState<'DIRECT' | 'CODE'>('DIRECT');
-  const [studentFullName, setStudentFullName] = useState('');
-  const [studentEmail, setStudentEmail] = useState('');
-  const [studentPassword, setStudentPassword] = useState('practicante123');
-  const [studentMatricula, setStudentMatricula] = useState('');
-  const [studentUniversity, setStudentUniversity] = useState('UTEQ');
-  const [createdCodeResult, setCreatedCodeResult] = useState<string | null>(null);
-  const [copiedCode, setCopiedCode] = useState(false);
+  const [studentSearchTerm, setStudentSearchTerm] = useState('');
+  const [assigningStudentId, setAssigningStudentId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
@@ -157,79 +151,35 @@ export default function AdminAreasPage() {
     }
   };
 
-  // 4. Modal Añadir Practicante a esta Área
+  // 4. Modal Añadir Practicante Registrado a esta Área
   const openAddStudentModal = (area: DepartmentArea, e: React.MouseEvent) => {
     e.stopPropagation();
     setAreaForNewStudent(area);
-    setAddMode('DIRECT');
-    setStudentFullName('');
-    setStudentEmail('');
-    setStudentPassword('practicante123');
-    setStudentMatricula('');
-    setStudentUniversity('UTEQ');
-    setCreatedCodeResult(null);
-    setCopiedCode(false);
+    setStudentSearchTerm('');
+    setAssigningStudentId(null);
     setActionError(null);
     setActionSuccess(null);
   };
 
-  // 4.1 Registrar alumno directo
-  const handleDirectAddStudent = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // 4.1 Asignar un practicante ya registrado en la base de datos a esta área
+  const handleAssignExistingStudent = async (studentId: string, studentName: string) => {
     if (!areaForNewStudent) return;
-    setSubmitting(true);
+    setAssigningStudentId(studentId);
     setActionError(null);
     setActionSuccess(null);
 
     try {
-      await usersApi.create({
-        full_name: studentFullName.trim(),
-        email: studentEmail.trim().toLowerCase(),
-        password: studentPassword,
-        role: 'PRACTICANTE',
+      await usersApi.update(studentId, {
         area_id: areaForNewStudent.id,
-        matricula: studentMatricula.trim(),
-        university: studentUniversity.trim(),
       });
 
-      setActionSuccess(`¡Practicante ${studentFullName} añadido exitosamente a ${areaForNewStudent.name}!`);
-      await loadAreas();
-      setTimeout(() => {
-        setAreaForNewStudent(null);
-      }, 1500);
-    } catch (err: any) {
-      setActionError(err?.response?.data?.error || 'Error al registrar al practicante');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  // 4.2 Generar código de invitación para esta área
-  const handleGenerateCodeForArea = async () => {
-    if (!areaForNewStudent) return;
-    setSubmitting(true);
-    setActionError(null);
-
-    try {
-      const res = await invitationsApi.create({
-        area_id: areaForNewStudent.id,
-      } as any);
-
-      const generated = res.invitation?.code || res.code || 'ITP-NUEVO';
-      setCreatedCodeResult(generated);
+      setActionSuccess(`¡${studentName} fue asignado exitosamente a ${areaForNewStudent.name}!`);
       await loadAreas();
     } catch (err: any) {
-      setActionError(err?.response?.data?.error || 'Error al generar código');
+      setActionError(err?.response?.data?.error || 'Error al asignar el practicante al área');
     } finally {
-      setSubmitting(false);
+      setAssigningStudentId(null);
     }
-  };
-
-  const copyCodeToClipboard = () => {
-    if (!createdCodeResult) return;
-    navigator.clipboard.writeText(createdCodeResult);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
   };
 
   // 5. Eliminar practicante desde el modal de estudiantes
@@ -397,182 +347,125 @@ export default function AdminAreasPage() {
           </div>
         )}
 
-        {/* Modal 3: Añadir Practicante al Área */}
+        {/* Modal 3: Seleccionar Practicante Registrado para Añadirlo al Área */}
         {areaForNewStudent && (
           <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-white border border-slate-200 w-full max-w-md rounded-2xl p-5 shadow-lg space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="bg-white border border-slate-200 w-full max-w-lg rounded-2xl p-5 shadow-lg space-y-4 max-h-[85vh] flex flex-col">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3 flex-shrink-0">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
                     <UserPlus className="w-4 h-4 text-slate-700" /> Añadir Practicante a {areaForNewStudent.name}
                   </h3>
-                  <p className="text-[11px] text-slate-500">{areaForNewStudent.career}</p>
+                  <p className="text-[11px] text-slate-500">
+                    Selecciona a un practicante registrado para asignarlo a {areaForNewStudent.career}
+                  </p>
                 </div>
                 <button onClick={() => setAreaForNewStudent(null)} className="text-slate-400 hover:text-slate-700 text-xs">✕</button>
               </div>
 
-              {/* Selector de modo: Registro Directo o Generar Código */}
-              <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl text-xs">
-                <button
-                  type="button"
-                  onClick={() => setAddMode('DIRECT')}
-                  className={`py-1.5 px-2 rounded-lg font-semibold transition-all ${
-                    addMode === 'DIRECT' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Registro Directo
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAddMode('CODE')}
-                  className={`py-1.5 px-2 rounded-lg font-semibold transition-all ${
-                    addMode === 'CODE' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-                  }`}
-                >
-                  Generar Código
-                </button>
+              {/* Buscador de practicantes registrados */}
+              <div className="flex-shrink-0">
+                <input
+                  type="text"
+                  value={studentSearchTerm}
+                  onChange={(e) => setStudentSearchTerm(e.target.value)}
+                  placeholder="Buscar practicante por nombre, matrícula o correo..."
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
               </div>
 
               {actionError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
+                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2 flex-shrink-0">
                   <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
                   <span>{actionError}</span>
                 </div>
               )}
 
               {actionSuccess && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2">
+                <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2 flex-shrink-0">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
                   <span>{actionSuccess}</span>
                 </div>
               )}
 
-              {addMode === 'DIRECT' ? (
-                <form onSubmit={handleDirectAddStudent} className="space-y-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">Nombre Completo *</label>
-                    <input
-                      type="text"
-                      required
-                      value={studentFullName}
-                      onChange={(e) => setStudentFullName(e.target.value)}
-                      placeholder="Ej. Carlos Mendoza Cruz"
-                      className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
+              {/* Lista de practicantes registrados en el sistema */}
+              <div className="overflow-y-auto flex-1 space-y-2.5 pr-1">
+                {realStudents
+                  .filter((s: any) => {
+                    const q = studentSearchTerm.toLowerCase().trim();
+                    if (!q) return true;
+                    return (
+                      (s.full_name || '').toLowerCase().includes(q) ||
+                      (s.matricula || '').toLowerCase().includes(q) ||
+                      (s.email || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((s: any) => {
+                    const studentId = s.practicante_id || s.id;
+                    const alreadyInThisArea =
+                      s.area_id === areaForNewStudent.id || s.area_name === areaForNewStudent.name;
+                    const currentAreaLabel = s.area_name || 'Sin área asignada';
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Matrícula *</label>
-                      <input
-                        type="text"
-                        required
-                        value={studentMatricula}
-                        onChange={(e) => setStudentMatricula(e.target.value)}
-                        placeholder="24001234"
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Universidad *</label>
-                      <input
-                        type="text"
-                        required
-                        value={studentUniversity}
-                        onChange={(e) => setStudentUniversity(e.target.value)}
-                        placeholder="UTEQ, UTNC, etc."
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-slate-900"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Correo Electrónico *</label>
-                      <input
-                        type="email"
-                        required
-                        value={studentEmail}
-                        onChange={(e) => setStudentEmail(e.target.value)}
-                        placeholder="carlos@alumnos.edu"
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-slate-900"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-700 mb-1">Contraseña Inicial *</label>
-                      <input
-                        type="text"
-                        required
-                        value={studentPassword}
-                        onChange={(e) => setStudentPassword(e.target.value)}
-                        placeholder="••••••••"
-                        className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex gap-2 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setAreaForNewStudent(null)}
-                      className="flex-1 py-2.5 bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl"
-                    >
-                      Cancelar
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={submitting}
-                      className="flex-1 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5"
-                    >
-                      {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      Guardar Practicante
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <div className="space-y-4 py-2">
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Genera un código único para que el alumno se auto-registre. Quedará automáticamente asignado a <strong className="text-slate-900">{areaForNewStudent.name}</strong>.
-                  </p>
-
-                  {createdCodeResult ? (
-                    <div className="bg-amber-50 border border-amber-200 p-4 rounded-xl text-center space-y-3">
-                      <span className="text-[10px] text-amber-700 font-bold uppercase tracking-wider block">Código de Invitación Generado</span>
-                      <p className="font-mono text-xl font-black text-amber-950 tracking-wider bg-white py-2 rounded-lg border border-amber-300">
-                        {createdCodeResult}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={copyCodeToClipboard}
-                        className="w-full py-2 bg-amber-900 hover:bg-amber-800 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5"
+                    return (
+                      <div
+                        key={studentId}
+                        className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-3 text-xs"
                       >
-                        {copiedCode ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                        <span>{copiedCode ? '¡Copiado al Portapapeles!' : 'Copiar Código'}</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleGenerateCodeForArea}
-                      disabled={submitting}
-                      className="w-full py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl flex items-center justify-center gap-2 shadow-sm"
-                    >
-                      {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Key className="w-4 h-4" />}
-                      <span>Generar Código para {areaForNewStudent.name}</span>
-                    </button>
-                  )}
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="font-bold text-slate-900 truncate">{s.full_name || 'Practicante'}</p>
+                          <p className="text-[11px] text-slate-500 font-mono truncate">
+                            Matrícula: {s.matricula || 'N/A'} • {s.university || 'UTEQ'}
+                          </p>
+                          <p className="text-[10px] text-slate-400 truncate">
+                            Área actual: <strong className="text-slate-600">{currentAreaLabel}</strong>
+                          </p>
+                        </div>
 
-                  <div className="pt-2 flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => setAreaForNewStudent(null)}
-                      className="py-2 px-4 bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl"
-                    >
-                      Cerrar
-                    </button>
+                        <div className="flex-shrink-0">
+                          {alreadyInThisArea ? (
+                            <span className="px-2.5 py-1.5 bg-emerald-100 text-emerald-800 font-semibold text-[11px] rounded-lg inline-flex items-center gap-1">
+                              <Check className="w-3.5 h-3.5" /> En esta área
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={assigningStudentId === studentId}
+                              onClick={() => handleAssignExistingStudent(studentId, s.full_name || 'Practicante')}
+                              className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-all shadow-2xs"
+                            >
+                              {assigningStudentId === studentId ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <Plus className="w-3.5 h-3.5" />
+                              )}
+                              <span>Agregar</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                {realStudents.length === 0 && (
+                  <div className="py-10 text-center space-y-2">
+                    <Users className="w-7 h-7 text-slate-300 mx-auto" />
+                    <p className="text-xs font-semibold text-slate-700">No hay practicantes registrados aún</p>
+                    <p className="text-[11px] text-slate-400">
+                      Cuando los alumnos creen su cuenta con un código de invitación aparecerán en esta lista para asignarlos.
+                    </p>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex justify-end flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAreaForNewStudent(null)}
+                  className="py-2 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl"
+                >
+                  Cerrar
+                </button>
+              </div>
             </div>
           </div>
         )}

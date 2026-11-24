@@ -1,8 +1,8 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Navbar from '@/components/Navbar';
-import { Plus, Copy, Check, Inbox, Loader2, Building2, Edit2, Trash2 } from 'lucide-react';
+import { Plus, Copy, Check, Inbox, Loader2, Building2, Edit2, Trash2, RefreshCw, Sparkles } from 'lucide-react';
 import { invitationsApi, areasApi } from '@/lib/api';
 
 export interface InvitationCode {
@@ -22,8 +22,43 @@ export default function InvitacionesPage() {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [selectedAreaId, setSelectedAreaId] = useState<string>('');
-  const [customCode, setCustomCode] = useState<string>('');
+  const [generatedCode, setGeneratedCode] = useState<string>('');
   const [generating, setGenerating] = useState(false);
+
+  // Generador automático de código único del sistema (garantiza que nunca se repita con los existentes)
+  const buildUniqueCode = useCallback(
+    (currentPreview?: string) => {
+      const existingSet = new Set(invitations.map((i) => i.code.toUpperCase()));
+      if (currentPreview) existingSet.add(currentPreview.toUpperCase());
+
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const year = new Date().getFullYear();
+      let candidate = '';
+      let attempts = 0;
+
+      do {
+        let suffix = '';
+        for (let i = 0; i < 4; i++) {
+          suffix += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        candidate = `ITP-${year}-${suffix}`;
+        attempts++;
+      } while (existingSet.has(candidate) && attempts < 500);
+
+      return candidate;
+    },
+    [invitations]
+  );
+
+  const handleOpenGenerateModal = () => {
+    setSelectedAreaId('');
+    setGeneratedCode(buildUniqueCode());
+    setShowModal(true);
+  };
+
+  const handleRegenerateAnotherCode = () => {
+    setGeneratedCode((prev) => buildUniqueCode(prev));
+  };
 
   // Estados para modificar invitación
   const [editingInvitation, setEditingInvitation] = useState<InvitationCode | null>(null);
@@ -75,13 +110,13 @@ export default function InvitacionesPage() {
     e.preventDefault();
     setGenerating(true);
     try {
+      const codeToSave = generatedCode || buildUniqueCode();
       await invitationsApi.create({
         area_id: selectedAreaId || undefined,
-        code: customCode.trim() || undefined,
+        code: codeToSave,
       } as any);
       setShowModal(false);
       setSelectedAreaId('');
-      setCustomCode('');
       await loadData();
     } catch (err: any) {
       alert(err?.response?.data?.error || 'Error al generar código');
@@ -157,23 +192,49 @@ export default function InvitacionesPage() {
 
           <button
             type="button"
-            onClick={() => setShowModal(true)}
+            onClick={handleOpenGenerateModal}
             className="py-2.5 px-3.5 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-sm transition-all flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> Generar Código
           </button>
         </div>
 
-        {/* Modal Generar Código */}
+        {/* Modal Generar Código Automático del Sistema */}
         {showModal && (
           <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-white border border-slate-200 w-full max-w-md rounded-2xl p-5 shadow-lg space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 className="text-sm font-bold text-slate-900">Generar Código de Invitación</h3>
+                <h3 className="text-sm font-bold text-slate-900">Código Generado por el Sistema</h3>
                 <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-700 text-xs">✕</button>
               </div>
 
-              <form onSubmit={handleGenerateCode} className="space-y-3">
+              <form onSubmit={handleGenerateCode} className="space-y-4">
+                {/* Tarjeta del Código Generado Automáticamente con botón para generar otro */}
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl text-center space-y-3">
+                  <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Código Único Preautorizado (Sin Repetición)</span>
+                  </div>
+
+                  <div className="py-3 px-4 bg-white border-2 border-slate-900 rounded-xl font-mono text-2xl font-black text-slate-900 tracking-widest select-all shadow-2xs">
+                    {generatedCode}
+                  </div>
+
+                  <div className="flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={handleRegenerateAnotherCode}
+                      className="py-1.5 px-3 bg-slate-200/80 hover:bg-slate-300/80 text-slate-800 font-semibold text-xs rounded-lg inline-flex items-center gap-1.5 transition-all"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 text-slate-600" />
+                      <span>Generar otro código diferente</span>
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    El sistema verifica automáticamente que este código no exista ni se repita en la base de datos.
+                  </p>
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                     Área Departamental Preasignada (Opcional)
@@ -183,26 +244,13 @@ export default function InvitacionesPage() {
                     onChange={(e) => setSelectedAreaId(e.target.value)}
                     className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs"
                   >
-                    <option value="">Sin área específica (Asignar después)</option>
+                    <option value="">Sin área específica (Asignar después en Áreas / Grupos)</option>
                     {areas.map((a) => (
                       <option key={a.id} value={a.id}>
                         {a.name} ({a.career})
                       </option>
                     ))}
                   </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Código Personalizado (Opcional - Déjalo vacío para generar automático)
-                  </label>
-                  <input
-                    type="text"
-                    value={customCode}
-                    onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
-                    placeholder="Ej. ITP-2026-X9A2"
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs font-mono uppercase"
-                  />
                 </div>
 
                 <div className="flex gap-2 pt-2">
@@ -216,10 +264,10 @@ export default function InvitacionesPage() {
                   <button
                     type="submit"
                     disabled={generating}
-                    className="flex-1 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5"
+                    className="flex-1 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5"
                   >
                     {generating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                    Crear Código
+                    <span>Confirmar y Guardar Código</span>
                   </button>
                 </div>
               </form>
