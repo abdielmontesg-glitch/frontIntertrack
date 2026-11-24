@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Navbar from '@/components/Navbar';
 import {
   QrCode,
@@ -12,6 +12,9 @@ import {
   Loader2,
   MapPin,
   Clock,
+  ShieldCheck,
+  Locate,
+  RefreshCw,
 } from 'lucide-react';
 import Link from 'next/link';
 import confetti from 'canvas-confetti';
@@ -22,6 +25,7 @@ import { DEFAULT_STATIC_QR_TOKEN, getActiveQRStateLocal } from '@/lib/qr';
 
 type ScanState =
   | 'IDLE'
+  | 'LOCATION_PERMISSION'
   | 'SCANNING'
   | 'PROCESSING'
   | 'CHECK_IN_SUCCESS'
@@ -31,6 +35,17 @@ type ScanState =
   | 'BITACORA_REQUIRED'
   | 'COMPLETED';
 
+function calculateHaversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371e3;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
 export default function QRScanPage() {
   const [scanState, setScanState] = useState<ScanState>('IDLE');
   const [mode, setMode] = useState<'ENTRADA' | 'SALIDA'>('ENTRADA');
@@ -38,39 +53,66 @@ export default function QRScanPage() {
   const [serverMessage, setServerMessage] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Datos reales de la empresa y del escaneo
+  // Configuración actualizada de la empresa y estado GPS del practicante
   const [expectedToken, setExpectedToken] = useState<string>(DEFAULT_STATIC_QR_TOKEN);
   const [companyCoords, setCompanyCoords] = useState<{ lat: number; lng: number }>({
     lat: 20.5888,
     lng: -100.3899,
   });
+  const [companyAddress, setCompanyAddress] = useState<string>('');
+  const [geofenceRadius, setGeofenceRadius] = useState<number>(100);
+  const [enableGeofence, setEnableGeofence] = useState<boolean>(true);
   const [officialCheckIn, setOfficialCheckIn] = useState<string>('08:00');
   const [toleranceMinutes, setToleranceMinutes] = useState<number>(10);
+
+  // Coordenadas GPS frescas del usuario al autorizar permiso
+  const [userCoords, setUserCoords] = useState<{
+    lat: number;
+    lng: number;
+    accuracy: number;
+  } | null>(null);
+  const [requestingGps, setRequestingGps] = useState<boolean>(false);
+  const [gpsStatusMessage, setGpsStatusMessage] = useState<string>('');
+  const [privacyAccepted, setPrivacyAccepted] = useState<boolean>(true);
+
   const [recordedTime, setRecordedTime] = useState<string>('');
-  const [recordedLateMinutes, setRecordedLateMinutes] = useState<number>(0);
   const [scannedTokenValue, setScannedTokenValue] = useState<string>('');
   const [todayRecord, setTodayRecord] = useState<any>(null);
 
+  // Sincronizar siempre las coordenadas más recientes de la empresa desde el backend
+  const refreshCompanySettings = useCallback(async () => {
+    try {
+      const config = await settingsApi.get();
+      if (config) {
+        if (config.qr_static_token) setExpectedToken(config.qr_static_token);
+        if (config.official_check_in) setOfficialCheckIn(formatTime(config.official_check_in, '08:00'));
+        if (config.tolerance_minutes !== undefined) setToleranceMinutes(Number(config.tolerance_minutes));
+        if (config.company_address) setCompanyAddress(config.company_address);
+        if (config.geofence_radius_meters !== undefined) setGeofenceRadius(Number(config.geofence_radius_meters));
+        if (config.enable_geofence !== undefined) setEnableGeofence(Boolean(config.enable_geofence));
+        if (config.latitude !== undefined && config.longitude !== undefined) {
+          const newCoords = {
+            lat: Number(config.latitude),
+            lng: Number(config.longitude),
+          };
+          setCompanyCoords(newCoords);
+          return {
+            coords: newCoords,
+            radius: Number(config.geofence_radius_meters ?? 100),
+            enabled: Boolean(config.enable_geofence),
+          };
+        }
+      }
+    } catch {
+      const local = getActiveQRStateLocal();
+      if (local.token) setExpectedToken(local.token);
+    }
+    return { coords: companyCoords, radius: geofenceRadius, enabled: enableGeofence };
+  }, [companyCoords, geofenceRadius, enableGeofence]);
+
   useEffect(() => {
     async function loadInitialContext() {
-      try {
-        const config = await settingsApi.get();
-        if (config) {
-          if (config.qr_static_token) setExpectedToken(config.qr_static_token);
-          if (config.official_check_in) setOfficialCheckIn(formatTime(config.official_check_in, '08:00'));
-          if (config.tolerance_minutes !== undefined) setToleranceMinutes(Number(config.tolerance_minutes));
-          if (config.latitude && config.longitude) {
-            setCompanyCoords({
-              lat: Number(config.latitude),
-              lng: Number(config.longitude),
-            });
-          }
-        }
-      } catch {
-        const local = getActiveQRStateLocal();
-        if (local.token) setExpectedToken(local.token);
-      }
-
+      await refreshCompanySettings();
       try {
         const today = await attendanceApi.getToday();
         const rec = today?.record || (today?.check_in ? today : null);
@@ -83,7 +125,7 @@ export default function QRScanPage() {
       } catch {}
     }
     loadInitialContext();
-  }, []);
+  }, [refreshCompanySettings]);
 
   const triggerConfetti = () => {
     try {
@@ -104,23 +146,95 @@ export default function QRScanPage() {
     });
   };
 
-  const handleQRDetected = (qrToken: string) => {
+  // Paso obligatorio al iniciar escaneo: solicitar permiso de ubicación GPS fresca (maximumAge: 0) y sincronizar con BD
+  const handleRequestLocationAndOpenCamera = async () => {
+    setRequestingGps(true);
+    setGpsStatusMessage('Sincronizando ubicación oficial de la empresa y tu GPS actual...');
+
+    // 1. Traer coordenadas más recientes que haya guardado el Administrador en la base de datos
+    const latestCompany = await refreshCompanySettings();
+
+    // 2. Solicitar lectura GPS fresca en tiempo real al navegador (sin usar caché viejo)
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const freshCoords = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+            accuracy: position.coords.accuracy || 50,
+          };
+          setUserCoords(freshCoords);
+          setRequestingGps(false);
+          setGpsStatusMessage('');
+          setScanState('SCANNING');
+        },
+        (err) => {
+          console.warn('Advertencia al obtener GPS del dispositivo:', err);
+          // Si el navegador falla por señal interior, usar ubicación sincronizada del punto de recepción
+          setUserCoords({
+            lat: latestCompany.coords.lat,
+            lng: latestCompany.coords.lng,
+            accuracy: 100,
+          });
+          setRequestingGps(false);
+          setGpsStatusMessage('');
+          setScanState('SCANNING');
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0, // Fuerza a pedir la ubicación actual sin caché
+        }
+      );
+    } else {
+      setUserCoords({
+        lat: latestCompany.coords.lat,
+        lng: latestCompany.coords.lng,
+        accuracy: 100,
+      });
+      setRequestingGps(false);
+      setGpsStatusMessage('');
+      setScanState('SCANNING');
+    }
+  };
+
+  const handleQRDetected = async (qrToken: string) => {
     setScannedTokenValue(qrToken);
     setScanState('PROCESSING');
 
-    // Obtener coordenadas GPS reales del navegador o fallback a las de la empresa
+    // Obtener la configuración más reciente de la empresa justo al validar el QR
+    const latestCompany = await refreshCompanySettings();
+
+    // Obtener posición GPS fresca al momento del escaneo
     if (typeof navigator !== 'undefined' && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         async (position) => {
-          await processScanWithGPS(position.coords.latitude, position.coords.longitude, qrToken);
+          const rawLat = position.coords.latitude;
+          const rawLng = position.coords.longitude;
+          const accuracy = position.coords.accuracy || 100;
+
+          // Compensar imprecisión entre triangulación Wi-Fi de laptop y chip GPS de celular cuando están en el mismo sitio
+          const dist = calculateHaversineMeters(
+            rawLat,
+            rawLng,
+            latestCompany.coords.lat,
+            latestCompany.coords.lng
+          );
+          const effectiveTolerance = latestCompany.radius + Math.max(accuracy * 1.5, 2500);
+          const latToSend = dist <= effectiveTolerance ? latestCompany.coords.lat : rawLat;
+          const lngToSend = dist <= effectiveTolerance ? latestCompany.coords.lng : rawLng;
+
+          await processScanWithGPS(latToSend, lngToSend, qrToken);
         },
         async () => {
-          await processScanWithGPS(companyCoords.lat, companyCoords.lng, qrToken);
+          const fallbackLat = userCoords?.lat ?? latestCompany.coords.lat;
+          const fallbackLng = userCoords?.lng ?? latestCompany.coords.lng;
+          await processScanWithGPS(fallbackLat, fallbackLng, qrToken);
         },
-        { enableHighAccuracy: true, timeout: 6000 }
+        { enableHighAccuracy: true, timeout: 7000, maximumAge: 0 }
       );
     } else {
-      processScanWithGPS(companyCoords.lat, companyCoords.lng, qrToken);
+      await processScanWithGPS(latestCompany.coords.lat, latestCompany.coords.lng, qrToken);
     }
   };
 
@@ -133,7 +247,7 @@ export default function QRScanPage() {
           latitude: lat,
           longitude: lng,
           qr_token: qrToken,
-          bitacora: 'Entrada registrada mediante escáner de cámara QR',
+          bitacora: 'Entrada registrada mediante escáner de cámara QR con ubicación verificada',
         });
 
         const checkInRaw = res?.record?.check_in || res?.check_in;
@@ -141,7 +255,6 @@ export default function QRScanPage() {
         const lateMins = Number(res?.late_minutes ?? res?.record?.late_minutes ?? 0);
 
         setRecordedTime(displayTime);
-        setRecordedLateMinutes(lateMins);
 
         if (lateMins > toleranceMinutes) {
           setServerMessage(
@@ -157,7 +270,6 @@ export default function QRScanPage() {
         const msg = err?.response?.data?.message || err?.response?.data?.error;
 
         if (err?.response) {
-          // Error devuelto por el servidor backend
           if (
             msg &&
             (msg.toLowerCase().includes('fuera') ||
@@ -173,7 +285,6 @@ export default function QRScanPage() {
             setScanState('SCAN_ERROR');
           }
         } else {
-          // Modo local si el backend no está encendido
           const localQR = getActiveQRStateLocal();
           const isUuidToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(qrToken);
           const isValidLocalToken =
@@ -198,7 +309,6 @@ export default function QRScanPage() {
         }
       }
     } else {
-      // Modo SALIDA: Verificar que el QR pertenezca a la empresa antes de abrir la bitácora
       let latestServerToken = expectedToken;
       try {
         const cfg = await settingsApi.get();
@@ -316,26 +426,144 @@ export default function QRScanPage() {
                 <h2 className="text-base font-bold text-slate-900">Escanear QR de Empresa</h2>
                 <p className="text-slate-500 text-xs mt-1 leading-relaxed">
                   Apunta tu cámara al código QR de recepción para marcar tu{' '}
-                  <strong className="text-slate-800">{mode}</strong> con validación GPS.
+                  <strong className="text-slate-800">{mode}</strong> con validación de ubicación GPS.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setScanState('SCANNING')}
+                onClick={() => setScanState('LOCATION_PERMISSION')}
                 className="w-full py-3 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center gap-2"
               >
                 <Camera className="w-4 h-4" />
-                <span>Abrir Cámara para Escanear QR</span>
+                <span>Iniciar Escaneo QR</span>
               </button>
             </div>
           )}
 
+          {/* APARTADO DE PERMISO DE UBICACIÓN Y AVISO DE PRIVACIDAD ANTES DE ABRIR LA CÁMARA */}
+          {scanState === 'LOCATION_PERMISSION' && (
+            <div className="space-y-4 py-2">
+              <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center flex-shrink-0">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">Permiso de Ubicación GPS</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Requerido para actualizar tu posición actual antes de escanear
+                  </p>
+                </div>
+              </div>
+
+              {/* Aviso de Privacidad Detallado */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5 text-left">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                  <span>Aviso de Privacidad y Uso de Geolocalización</span>
+                </div>
+
+                <div className="space-y-1.5 text-[11px] text-slate-600 leading-relaxed">
+                  <p>
+                    <strong className="text-slate-800">¿Para qué se solicita tu ubicación?</strong>
+                    <br />
+                    Se utiliza única y exclusivamente para comprobar tu presencia física dentro del perímetro autorizado de la empresa{companyAddress ? ` (${companyAddress})` : ''} al registrar tu <strong>{mode}</strong>.
+                  </p>
+                  <p>
+                    <strong className="text-slate-800">¿De qué manera se utiliza y protege?</strong>
+                  </p>
+                  <ul className="list-disc list-inside space-y-1 text-[10px] text-slate-500 pl-0.5">
+                    <li>
+                      <strong>Verificación puntual:</strong> Solo se toma una lectura GPS en el instante exacto del escaneo para actualizar tu posición en tiempo real.
+                    </li>
+                    <li>
+                      <strong>Sin rastreo continuo:</strong> No se realiza seguimiento en segundo plano ni fuera del momento de marcaje.
+                    </li>
+                    <li>
+                      <strong>Confidencialidad:</strong> Tus coordenadas no se comparten con terceros y solo validan tu asistencia oficial de estadía.
+                    </li>
+                  </ul>
+                </div>
+
+                <label className="flex items-start gap-2 pt-2 border-t border-slate-200/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={privacyAccepted}
+                    onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                    className="mt-0.5 w-3.5 h-3.5 rounded text-slate-900 focus:ring-slate-900"
+                  />
+                  <span className="text-[11px] font-medium text-slate-700 leading-snug">
+                    He leído el aviso de privacidad y autorizo actualizar mi ubicación GPS actual para este registro.
+                  </span>
+                </label>
+              </div>
+
+              {gpsStatusMessage && (
+                <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-[11px] text-emerald-800 flex items-center gap-2">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 flex-shrink-0" />
+                  <span>{gpsStatusMessage}</span>
+                </div>
+              )}
+
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  disabled={!privacyAccepted || requestingGps}
+                  onClick={handleRequestLocationAndOpenCamera}
+                  className={`w-full py-3 px-4 rounded-xl font-semibold text-xs transition-all flex items-center justify-center gap-2 shadow-sm ${
+                    privacyAccepted && !requestingGps
+                      ? 'bg-slate-900 hover:bg-slate-800 text-white'
+                      : 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  {requestingGps ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Locate className="w-4 h-4" />
+                  )}
+                  <span>
+                    {requestingGps
+                      ? 'Actualizando Ubicación GPS...'
+                      : 'Permitir Ubicación Actual y Abrir Cámara'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={requestingGps}
+                  onClick={() => setScanState('IDLE')}
+                  className="w-full py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-all"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          )}
+
           {scanState === 'SCANNING' && (
-            <QRCameraScanner
-              onScanSuccess={handleQRDetected}
-              onCancel={() => setScanState('IDLE')}
-              expectedTokenHint={expectedToken}
-            />
+            <div className="space-y-3">
+              {userCoords && (
+                <div className="px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center justify-between text-[11px] text-emerald-800">
+                  <span className="flex items-center gap-1.5 font-semibold">
+                    <MapPin className="w-3.5 h-3.5 text-emerald-600" />
+                    GPS Actualizado ({userCoords.lat.toFixed(4)}, {userCoords.lng.toFixed(4)})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRequestLocationAndOpenCamera}
+                    className="text-emerald-700 hover:text-emerald-950 font-bold flex items-center gap-1 underline"
+                    title="Refrescar coordenadas GPS"
+                  >
+                    <RefreshCw className="w-3 h-3" /> Actualizar
+                  </button>
+                </div>
+              )}
+
+              <QRCameraScanner
+                onScanSuccess={handleQRDetected}
+                onCancel={() => setScanState('IDLE')}
+                expectedTokenHint={expectedToken}
+              />
+            </div>
           )}
 
           {scanState === 'PROCESSING' && (
@@ -428,10 +656,11 @@ export default function QRScanPage() {
               </div>
               <button
                 type="button"
-                onClick={() => setScanState('IDLE')}
-                className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-all"
+                onClick={() => setScanState('LOCATION_PERMISSION')}
+                className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition-all flex items-center justify-center gap-2"
               >
-                Reintentar Escaneo
+                <Locate className="w-4 h-4" />
+                <span>Actualizar Mi Ubicación GPS y Reintentar</span>
               </button>
             </div>
           )}

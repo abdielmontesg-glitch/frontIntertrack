@@ -61,7 +61,49 @@ export default function AdminConfiguracionPage() {
     loadSettings();
   }, []);
 
-  // Obtener ubicación GPS actual con navigator.geolocation
+  // Resolver el nombre de la dirección física a partir de coordenadas GPS (Reverse Geocoding)
+  const resolveAddressFromCoords = async (latStr: string, lngStr: string): Promise<string> => {
+    const latNum = parseFloat(latStr);
+    const lngNum = parseFloat(lngStr);
+    if (isNaN(latNum) || isNaN(lngNum)) return companyAddress;
+
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latNum}&lon=${lngNum}&accept-language=es`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const addr = data?.address;
+        if (addr) {
+          const street = [addr.road || addr.pedestrian || addr.suburb || addr.hamlet, addr.house_number]
+            .filter(Boolean)
+            .join(' ');
+          const locality = addr.neighbourhood || addr.suburb || addr.quarter || addr.village || '';
+          const city = addr.city || addr.town || addr.municipality || addr.county || '';
+          const state = addr.state || '';
+          const parts = [street, locality, city, state].filter(
+            (part, idx, arr) => Boolean(part) && arr.indexOf(part) === idx
+          );
+          if (parts.length > 0) {
+            const formatted = parts.join(', ');
+            setCompanyAddress(formatted);
+            return formatted;
+          }
+        }
+        if (data?.display_name) {
+          const shortDisplay = data.display_name.split(',').slice(0, 4).join(',').trim();
+          setCompanyAddress(shortDisplay);
+          return shortDisplay;
+        }
+      }
+    } catch {}
+
+    const fallbackAddr = `Ubicación GPS (${latNum.toFixed(5)}, ${lngNum.toFixed(5)})`;
+    setCompanyAddress(fallbackAddr);
+    return fallbackAddr;
+  };
+
+  // Obtener ubicación GPS actual con navigator.geolocation, actualizar nombre de dirección y sincronizar con BD
   const handleGetCurrentLocation = () => {
     if (!navigator.geolocation) {
       setLocationError('Tu navegador no soporta la API de Geolocalización.');
@@ -70,22 +112,42 @@ export default function AdminConfiguracionPage() {
 
     setGettingLocation(true);
     setLocationError('');
+    setSaved(false);
 
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLatitude(position.coords.latitude.toFixed(6));
-        setLongitude(position.coords.longitude.toFixed(6));
+      async (position) => {
+        const newLat = position.coords.latitude.toFixed(6);
+        const newLng = position.coords.longitude.toFixed(6);
+        setLatitude(newLat);
+        setLongitude(newLng);
+
+        const resolvedAddr = await resolveAddressFromCoords(newLat, newLng);
+
+        // Guardar automáticamente la nueva ubicación y dirección en el backend para que el escáner la use al instante
+        try {
+          await settingsApi.update({
+            company_name: companyName,
+            company_address: resolvedAddr,
+            latitude: parseFloat(newLat),
+            longitude: parseFloat(newLng),
+            enable_geofence: Boolean(enableGeofence),
+            geofence_radius_meters: Math.max(10, parseInt(geofenceRadius, 10) || 100),
+          });
+          setSaved(true);
+          setTimeout(() => setSaved(false), 4000);
+        } catch {}
+
         setGettingLocation(false);
       },
       (error) => {
         setGettingLocation(false);
         if (error.code === error.PERMISSION_DENIED) {
-          setLocationError('Permiso de ubicación denegado por el navegador.');
+          setLocationError('Permiso de ubicación denegado por el navegador. Habilita la ubicación en el icono de candado de la barra de direcciones.');
         } else {
           setLocationError('No se pudo obtener la posición GPS actual.');
         }
       },
-      { enableHighAccuracy: true, timeout: 10000 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
     );
   };
 
@@ -348,6 +410,7 @@ export default function AdminConfiguracionPage() {
                   type="text"
                   value={latitude}
                   onChange={(e) => setLatitude(e.target.value)}
+                  onBlur={() => resolveAddressFromCoords(latitude, longitude)}
                   placeholder="20.5888"
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono"
                 />
@@ -361,6 +424,7 @@ export default function AdminConfiguracionPage() {
                   type="text"
                   value={longitude}
                   onChange={(e) => setLongitude(e.target.value)}
+                  onBlur={() => resolveAddressFromCoords(latitude, longitude)}
                   placeholder="-100.3899"
                   className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono"
                 />
