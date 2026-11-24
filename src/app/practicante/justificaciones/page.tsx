@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import { Plus, Bus, Thermometer, Inbox, Loader2, FileText, Eye, Edit2, Trash2, Upload } from 'lucide-react';
 import { justificationsApi, authApi, uploadApi } from '@/lib/api';
 import { extractDocumentName } from '@/lib/formatters';
+import { useRealtimeSync } from '@/lib/realtime';
 import DocumentPreviewModal, { DocumentModalData } from '@/components/DocumentPreviewModal';
 
 export interface JustificationItem {
@@ -38,9 +39,9 @@ export default function JustificacionesPage() {
   const [editDate, setEditDate] = useState('');
   const [editFile, setEditFile] = useState<File | null>(null);
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const user = authApi.getCurrentUser();
       if (user) setCurrentUser(user);
 
@@ -71,6 +72,8 @@ export default function JustificacionesPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useRealtimeSync(() => loadData(true));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

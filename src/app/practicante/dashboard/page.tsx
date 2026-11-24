@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import Navbar from '@/components/Navbar';
 import Link from 'next/link';
 import { Clock, CheckCircle2, AlertCircle, QrCode, Calendar, GraduationCap, Building2, User, Inbox, Loader2 } from 'lucide-react';
 import { authApi, attendanceApi, settingsApi } from '@/lib/api';
 import { formatTime } from '@/lib/formatters';
+import { useRealtimeSync } from '@/lib/realtime';
 
 export default function PracticanteDashboard() {
   const [attendance, setAttendance] = useState<any[]>([]);
@@ -26,9 +27,8 @@ export default function PracticanteDashboard() {
     total_hours_required: 480,
   });
 
-  useEffect(() => {
-    async function loadData() {
-      setLoading(true);
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
 
       // 1. Perfil usuario desde cache local
       const currentUser = authApi.getCurrentUser();
@@ -104,9 +104,13 @@ export default function PracticanteDashboard() {
       } catch (err) {}
 
       setLoading(false);
-    }
-    loadData();
   }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useRealtimeSync(() => loadData(true));
 
   const approvedRecords = attendance.filter((a) => a.status === 'APROBADO');
   const totalApprovedHours = approvedRecords.reduce(

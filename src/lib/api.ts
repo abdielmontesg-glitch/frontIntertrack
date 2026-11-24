@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { notifyRealtimeMutation } from './realtime';
 
 // Base URL apuntando al backend en Vercel (normaliza automáticamente si se pone con o sin /api al final)
 const rawEnvUrl = (process.env.NEXT_PUBLIC_API_URL || 'https://back-interntrack.vercel.app/api').trim().replace(/\/+$/, '');
@@ -25,7 +26,13 @@ api.interceptors.request.use((config) => {
 
 // Interceptor para manejo de errores de autenticación y fallback automático entre Vercel y Localhost
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = response.config?.method?.toLowerCase();
+    if (method && ['post', 'put', 'delete', 'patch'].includes(method)) {
+      notifyRealtimeMutation();
+    }
+    return response;
+  },
   async (error) => {
     const config = error.config as any;
 

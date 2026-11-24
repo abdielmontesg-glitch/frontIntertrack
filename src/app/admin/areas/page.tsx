@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Navbar from '@/components/Navbar';
 import { Plus, Users, GraduationCap, Building2, Eye, X, CheckCircle2, Inbox, Loader2, Edit2, Trash2, UserPlus, Key, Copy, Check, AlertCircle } from 'lucide-react';
 import { areasApi, dashboardApi, usersApi, invitationsApi } from '@/lib/api';
+import { useRealtimeSync } from '@/lib/realtime';
 
 export interface DepartmentArea {
   id: string;
@@ -51,9 +52,9 @@ export default function AdminAreasPage() {
   const [selectedArea, setSelectedArea] = useState<DepartmentArea | null>(null);
 
   // Cargar áreas del backend
-  const loadAreas = async () => {
+  const loadAreas = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await areasApi.getAll();
       if (Array.isArray(data)) {
         setAreas(data.map((a: any) => ({
@@ -87,6 +88,8 @@ export default function AdminAreasPage() {
   useEffect(() => {
     loadAreas();
   }, []);
+
+  useRealtimeSync(() => loadAreas(true));
 
   // 1. Crear Área
   const handleCreateArea = async (e: React.FormEvent) => {

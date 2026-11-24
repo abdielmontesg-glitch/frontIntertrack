@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import { CheckCircle2, XCircle, Clock, FileText, AlertTriangle, Inbox, Loader2, Eye, Trash2 } from 'lucide-react';
 import { justificationsApi } from '@/lib/api';
 import { extractDocumentName } from '@/lib/formatters';
+import { useRealtimeSync } from '@/lib/realtime';
 import DocumentPreviewModal, { DocumentModalData } from '@/components/DocumentPreviewModal';
 
 export interface JustificationItem {
@@ -24,9 +25,9 @@ export default function AdminJustificacionesPage() {
   const [loading, setLoading] = useState(true);
   const [selectedJustification, setSelectedJustification] = useState<JustificationItem | null>(null);
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await justificationsApi.getAll();
       if (Array.isArray(data)) {
         setJustifications(
@@ -56,6 +57,8 @@ export default function AdminJustificacionesPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useRealtimeSync(() => loadData(true));
 
   const handleApprove = async (id: string) => {
     try {

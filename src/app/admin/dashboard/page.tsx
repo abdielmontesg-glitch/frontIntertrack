@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import { CheckCircle2, XCircle, Clock, Search, Filter, Building2, Inbox, Loader2, Edit2, Trash2 } from 'lucide-react';
 import { attendanceApi, areasApi } from '@/lib/api';
 import { formatTime } from '@/lib/formatters';
+import { useRealtimeSync } from '@/lib/realtime';
 
 export interface AttendanceRecord {
   id: string;
@@ -44,9 +45,9 @@ export default function AdminDashboard() {
   const [editBitacora, setEditBitacora] = useState<string>('');
   const [savingEdit, setSavingEdit] = useState<boolean>(false);
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const records = await attendanceApi.getAll();
       if (Array.isArray(records)) {
         setAttendance(records.map((r: any) => ({
@@ -93,6 +94,8 @@ export default function AdminDashboard() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useRealtimeSync(() => loadData(true));
 
   const handleApprove = async (id: string) => {
     try {

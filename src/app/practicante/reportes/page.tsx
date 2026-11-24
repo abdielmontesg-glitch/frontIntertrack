@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import { UploadCloud, CheckCircle2, Calendar, Inbox, Loader2, FileText, Eye, Trash2 } from 'lucide-react';
 import { assignmentsApi, reportsApi, authApi, uploadApi } from '@/lib/api';
 import { extractDocumentName } from '@/lib/formatters';
+import { useRealtimeSync } from '@/lib/realtime';
 import DocumentPreviewModal, { DocumentModalData } from '@/components/DocumentPreviewModal';
 
 export interface ReportItem {
@@ -37,9 +38,9 @@ export default function ReportesPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [file, setFile] = useState<File | null>(null);
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const user = authApi.getCurrentUser();
       if (user) setCurrentUser(user);
 
@@ -89,6 +90,8 @@ export default function ReportesPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useRealtimeSync(() => loadData(true));
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();

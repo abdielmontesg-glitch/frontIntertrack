@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import Navbar from '@/components/Navbar';
 import { Plus, Copy, Check, Inbox, Loader2, Building2, Edit2, Trash2, RefreshCw, Sparkles } from 'lucide-react';
 import { invitationsApi, areasApi } from '@/lib/api';
+import { useRealtimeSync } from '@/lib/realtime';
 
 export interface InvitationCode {
   id: string;
@@ -66,9 +67,9 @@ export default function InvitacionesPage() {
   const [editInvStatus, setEditInvStatus] = useState<'DISPONIBLE' | 'REVOCADO'>('DISPONIBLE');
   const [updatingInv, setUpdatingInv] = useState<boolean>(false);
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const data = await invitationsApi.getAll();
       if (Array.isArray(data)) {
         setInvitations(
@@ -105,6 +106,8 @@ export default function InvitacionesPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useRealtimeSync(() => loadData(true));
 
   const handleGenerateCode = async (e: React.FormEvent) => {
     e.preventDefault();

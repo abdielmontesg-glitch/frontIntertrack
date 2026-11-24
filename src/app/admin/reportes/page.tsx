@@ -5,6 +5,7 @@ import Navbar from '@/components/Navbar';
 import { FileText, Download, CheckCircle2, Plus, Calendar, Inbox, Loader2, Eye, Edit2, Trash2 } from 'lucide-react';
 import { assignmentsApi, reportsApi, areasApi } from '@/lib/api';
 import { extractDocumentName } from '@/lib/formatters';
+import { useRealtimeSync } from '@/lib/realtime';
 import DocumentPreviewModal, { DocumentModalData } from '@/components/DocumentPreviewModal';
 
 export interface ReportItem {
@@ -53,9 +54,9 @@ export default function AdminReportesPage() {
   const [editTargetAreaId, setEditTargetAreaId] = useState('');
   const [editDueDate, setEditDueDate] = useState('');
 
-  const loadData = async () => {
+  const loadData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [asigsData, repsData, areasData] = await Promise.all([
         assignmentsApi.getAll().catch(() => []),
         reportsApi.getAll().catch(() => []),
@@ -110,6 +111,8 @@ export default function AdminReportesPage() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useRealtimeSync(() => loadData(true));
 
   const handleCreateAssignment = async (e: React.FormEvent) => {
     e.preventDefault();
